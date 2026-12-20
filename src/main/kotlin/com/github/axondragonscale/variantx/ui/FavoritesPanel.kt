@@ -8,7 +8,6 @@ import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
-import icons.GradleIcons
 import java.awt.BorderLayout
 import java.awt.Cursor
 import java.awt.Dimension
@@ -18,18 +17,12 @@ import java.awt.Graphics2D
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.BoxLayout
-import javax.swing.Icon
 import javax.swing.JButton
+import javax.swing.JComponent
 import javax.swing.JMenuItem
 import javax.swing.JPanel
 import javax.swing.JPopupMenu
 
-/**
- * Displays a list of favorite/pinned variant combinations.
- * Clicking the variant name row loads its values into the dialog.
- * Each row has icon-only toolbar-style Sync, Build, Run, and Unpin buttons.
- * Stale favorites show grayed-out text with disabled action buttons.
- */
 class FavoritesPanel(
     private var favorites: List<FavoriteVariant>,
     private val moduleInfoMap: Map<String, AndroidModuleInfo>,
@@ -41,8 +34,7 @@ class FavoritesPanel(
 ) : JPanel() {
 
     companion object {
-        /** Horizontal gap between the name label and the action buttons. */
-        private const val NAME_TO_BUTTONS_GAP = 100
+        private const val NAME_TO_BUTTONS_GAP = 8
     }
 
     init {
@@ -72,7 +64,6 @@ class FavoritesPanel(
         row.isOpaque = false
         row.border = JBUI.Borders.empty(2, 4)
 
-        // Left: variant name — clicking loads the favorite's values into the dialog
         val displayName = if (moduleInfoMap.size > 1) {
             val moduleName = moduleInfoMap[fav.moduleGradlePath]?.displayName ?: fav.moduleGradlePath
             "$moduleName: ${fav.variantName}"
@@ -83,67 +74,83 @@ class FavoritesPanel(
             private val hoverHelper = HoverPaintHelper(this).also { it.install() }
 
             override fun paintComponent(g: Graphics) {
-                val g2 = g.create() as Graphics2D
-                try { hoverHelper.paintBackground(g2, width, height) } finally { g2.dispose() }
+                if (isValid) {
+                    val g2 = g.create() as Graphics2D
+                    try { hoverHelper.paintBackground(g2, width, height) } finally { g2.dispose() }
+                }
                 super.paintComponent(g)
             }
 
             init {
                 font = UIUtil.getLabelFont()
-                cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
                 border = JBUI.Borders.empty(1, 4)
-                if (!isValid) {
+                if (isValid) {
+                    cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+                    addMouseListener(object : MouseAdapter() {
+                        override fun mouseClicked(e: MouseEvent) {
+                            if (e.button == MouseEvent.BUTTON1 && !e.isPopupTrigger) onSelect(fav)
+                        }
+                    })
+                } else {
                     foreground = JBColor.GRAY
+                    icon = AllIcons.General.Warning
+                    iconTextGap = JBUI.scale(4)
                     toolTipText = VariantXBundle.message("favorites.stale")
                 }
-                addMouseListener(object : MouseAdapter() {
-                    override fun mouseClicked(e: MouseEvent) {
-                        if (e.button == MouseEvent.BUTTON1 && !e.isPopupTrigger) onSelect(fav)
-                    }
-                })
             }
         }
         row.add(nameLabel, BorderLayout.CENTER)
+        installRemovePopup(nameLabel, fav)
 
-        // Right: icon-only toolbar-sized buttons
         val buttonPanel = JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(4), 0))
         buttonPanel.isOpaque = false
+        installRemovePopup(buttonPanel, fav)
 
-        buttonPanel.add(toolbarButton(GradleIcons.GradleLoadChanges, VariantXBundle.message("dialog.set"), isValid) { onSet(fav) })
-        buttonPanel.add(toolbarButton(AllIcons.Actions.Compile, VariantXBundle.message("dialog.build"), isValid) { onBuild(fav) })
-        buttonPanel.add(toolbarButton(AllIcons.Actions.Execute, VariantXBundle.message("dialog.run"), isValid) { onRun(fav) })
-        buttonPanel.add(toolbarButton(AllIcons.Actions.PinTab, VariantXBundle.message("dialog.unpin")) { onRemove(fav) })
+        val buttons = listOf(
+            toolbarButton(VariantAction.SYNC, isValid) { onSet(fav) },
+            toolbarButton(VariantAction.BUILD, isValid) { onBuild(fav) },
+            toolbarButton(VariantAction.RUN, isValid) { onRun(fav) },
+            toolbarButton(VariantAction.UNPIN) { onRemove(fav) },
+        )
+        buttons.forEach { button ->
+            installRemovePopup(button, fav)
+            buttonPanel.add(button)
+        }
 
         row.add(buttonPanel, BorderLayout.EAST)
-
-        // Right-click context menu (secondary removal path)
-        row.addMouseListener(object : MouseAdapter() {
-            override fun mousePressed(e: MouseEvent) = maybeShowPopup(e)
-            override fun mouseReleased(e: MouseEvent) = maybeShowPopup(e)
-
-            private fun maybeShowPopup(e: MouseEvent) {
-                if (e.isPopupTrigger) {
-                    val popup = JPopupMenu()
-                    val removeItem = JMenuItem(VariantXBundle.message("favorites.remove"))
-                    removeItem.addActionListener { onRemove(fav) }
-                    popup.add(removeItem)
-                    popup.show(e.component, e.x, e.y)
-                }
-            }
-        })
+        installRemovePopup(row, fav)
 
         return row
     }
 
-    /** Creates an icon-only button with a custom rounded hover/pressed background. */
+    /**
+     * Adds the right-click "Remove" menu to every interactive part of the row; Swing mouse
+     * events do not bubble from the label or buttons up to the row itself.
+     */
+    private fun installRemovePopup(component: JComponent, fav: FavoriteVariant) {
+        component.addMouseListener(object : MouseAdapter() {
+            override fun mousePressed(e: MouseEvent) = maybeShowPopup(e)
+            override fun mouseReleased(e: MouseEvent) = maybeShowPopup(e)
+
+            private fun maybeShowPopup(e: MouseEvent) {
+                if (!e.isPopupTrigger) return
+                val popup = JPopupMenu()
+                val removeItem = JMenuItem(VariantXBundle.message("favorites.remove"))
+                removeItem.addActionListener { onRemove(fav) }
+                popup.add(removeItem)
+                popup.show(e.component, e.x, e.y)
+            }
+        })
+    }
+
     private fun toolbarButton(
-        icon: Icon,
-        tooltip: String,
+        descriptor: VariantAction,
         enabled: Boolean = true,
         action: () -> Unit,
     ): JButton {
+        val tooltip = VariantXBundle.message(descriptor.labelKey)
         val size = Dimension(JBUI.scale(28), JBUI.scale(28))
-        return object : JButton(icon) {
+        return object : JButton(descriptor.icon) {
             private val hoverHelper = HoverPaintHelper(this).also { it.install() }
 
             override fun paintComponent(g: Graphics) {
@@ -154,6 +161,7 @@ class FavoritesPanel(
 
             init {
                 toolTipText = tooltip
+                getAccessibleContext().accessibleName = tooltip
                 isEnabled = enabled
                 isFocusable = false
                 isContentAreaFilled = false

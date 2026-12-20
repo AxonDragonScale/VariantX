@@ -11,22 +11,16 @@ import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.components.service
 
-/**
- * Action triggered by `Cmd+Shift+X` / `Ctrl+Shift+X` that opens the VariantX dialog.
- * Validates that the project has Android modules and is not mid-sync before opening.
- */
 class ShowVariantXAction : AnAction() {
 
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
 
-        // Check if Gradle sync is in progress
         if (GradleSyncState.getInstance(project).isSyncInProgress) {
             project.notifyVariantX(VariantXBundle.message("notification.syncInProgress"), NotificationType.WARNING)
             return
         }
 
-        // Detect Android app modules
         val appModules = project.service<ModuleDetectionService>().getAppModules()
 
         if (appModules.isEmpty()) {
@@ -34,7 +28,6 @@ class ShowVariantXAction : AnAction() {
             return
         }
 
-        // Open the dialog
         VariantXDialog(project, appModules).show()
     }
 

@@ -7,19 +7,11 @@ import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.JComponent
 
-/**
- * Tracks hover/press state and paints a rounded-rect background using the
- * platform's [JBUI.CurrentTheme.ActionButton] colors. Attach to any [JComponent]
- * to get consistent IntelliJ-style interactive highlighting.
- */
 class HoverPaintHelper(private val component: JComponent) {
 
-    var hovered: Boolean = false
-        private set
-    var pressed: Boolean = false
-        private set
+    private var hovered: Boolean = false
+    private var pressed: Boolean = false
 
-    /** Installs the mouse listeners that track hover/press state. */
     fun install() {
         component.addMouseListener(object : MouseAdapter() {
             override fun mouseEntered(e: MouseEvent) { hovered = true; component.repaint() }
@@ -31,10 +23,6 @@ class HoverPaintHelper(private val component: JComponent) {
         })
     }
 
-    /**
-     * Paints the hover/pressed rounded-rect background.
-     * Call this at the beginning of [JComponent.paintComponent].
-     */
     fun paintBackground(g: Graphics2D, width: Int, height: Int, isEnabled: Boolean = true) {
         if (!isEnabled) return
         val color = when {

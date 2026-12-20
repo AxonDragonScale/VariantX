@@ -1,49 +1,23 @@
 package com.github.axondragonscale.variantx.model
 
-/**
- * Represents the user's current selection in the VariantX dialog.
- */
+const val DEFAULT_BUILD_TYPE = "debug"
+
 data class VariantSelection(
-    var selectedModuleGradlePath: String = "",
-    var flavorSelections: MutableMap<String, String> = mutableMapOf(),
-    var selectedBuildType: String = "debug",
+    val selectedModuleGradlePath: String = "",
+    val flavorSelections: Map<String, String> = emptyMap(),
+    val selectedBuildType: String = DEFAULT_BUILD_TYPE,
 ) {
-    /**
-     * Composes the variant name by concatenating flavors (in dimension order)
-     * and the build type in camelCase, matching the Android Gradle Plugin convention:
-     * - First flavor: lowercase first char (e.g. "staging")
-     * - Subsequent flavors: uppercase first char (e.g. "Free", "MinApi21")
-     * - Build type: always uppercase first char (e.g. "Debug")
-     *
-     * Example: dimensions=["environment","tier"], flavors={"environment":"staging","tier":"free"},
-     *          buildType="debug" → "stagingFreeDebug"
-     *
-     * If no flavor dimensions exist, returns the build type as-is (e.g. "debug").
-     */
     fun composeVariantName(dimensionOrder: List<String>): String {
-        if (dimensionOrder.isEmpty()) return selectedBuildType
+        val flavors = dimensionOrder.mapNotNull { dimension ->
+            flavorSelections[dimension]?.takeIf { it.isNotEmpty() }
+        }
+        if (flavors.isEmpty()) return selectedBuildType
 
-        val flavorPart = dimensionOrder.mapIndexed { index, dim ->
-            val flavor = flavorSelections[dim] ?: return@mapIndexed ""
-            if (index == 0) flavor.replaceFirstChar { it.lowercase() }
-            else flavor.replaceFirstChar { it.uppercase() }
-        }.joinToString("")
-
-        val buildTypePart = selectedBuildType.replaceFirstChar { it.uppercase() }
-        return "$flavorPart$buildTypePart"
+        val flavorPart = flavors.mapIndexed { index, flavor -> flavorSegment(flavor, index) }.joinToString("")
+        return flavorPart + selectedBuildType.uppercaseFirstChar()
     }
 
     companion object {
-        /**
-         * Attempts to decompose a composed [variantName] (e.g. "stagingFreeDebug") back into
-         * a [VariantSelection], reversing [composeVariantName].
-         *
-         * This is used to seed the dialog with the variant that Android Studio *actually* has
-         * selected, rather than a potentially stale persisted selection.
-         *
-         * @return the decomposed selection, or `null` if [variantName] cannot be unambiguously
-         *         mapped onto the given [buildTypes] and [flavorsPerDimension].
-         */
         fun fromVariantName(
             variantName: String,
             moduleGradlePath: String,
@@ -52,61 +26,61 @@ data class VariantSelection(
             buildTypes: List<String>,
         ): VariantSelection? {
             if (variantName.isEmpty()) return null
+            val dimensions = activeDimensions(dimensionOrder, flavorsPerDimension)
 
-            // Prefer longer build type names first so more specific suffixes win.
             for (buildType in buildTypes.sortedByDescending { it.length }) {
-                if (dimensionOrder.isEmpty()) {
-                    // No flavors: the variant name is exactly the build type.
+                if (dimensions.isEmpty()) {
                     if (variantName == buildType) {
-                        return VariantSelection(
-                            selectedModuleGradlePath = moduleGradlePath,
-                            flavorSelections = mutableMapOf(),
-                            selectedBuildType = buildType,
-                        )
+                        return VariantSelection(moduleGradlePath, emptyMap(), buildType)
                     }
                     continue
                 }
 
-                val suffix = buildType.replaceFirstChar { it.uppercase() }
+                val suffix = buildType.uppercaseFirstChar()
                 if (!variantName.endsWith(suffix) || variantName.length <= suffix.length) continue
 
                 val flavorPart = variantName.dropLast(suffix.length)
-                val flavors = decomposeFlavors(flavorPart, dimensionOrder, flavorsPerDimension) ?: continue
-                return VariantSelection(
-                    selectedModuleGradlePath = moduleGradlePath,
-                    flavorSelections = flavors.toMutableMap(),
-                    selectedBuildType = buildType,
-                )
+                val flavors = decomposeFlavors(flavorPart, dimensions, flavorsPerDimension) ?: continue
+                return VariantSelection(moduleGradlePath, flavors, buildType)
             }
             return null
         }
 
-        /**
-         * Splits [flavorPart] (e.g. "stagingFree") into a flavor per dimension, matching
-         * the camelCase convention used by [composeVariantName]. Prefers the longest flavor
-         * match at each position to avoid prefix ambiguity (e.g. "pro" vs "proPlus").
-         */
         private fun decomposeFlavors(
             flavorPart: String,
             dimensionOrder: List<String>,
             flavorsPerDimension: Map<String, List<String>>,
         ): Map<String, String>? {
-            val result = mutableMapOf<String, String>()
-            var remaining = flavorPart
-            dimensionOrder.forEachIndexed { index, dimension ->
-                val candidates = flavorsPerDimension[dimension] ?: return null
-                val match = candidates.sortedByDescending { it.length }.firstOrNull { flavor ->
-                    remaining.startsWith(flavorSegment(flavor, index))
-                } ?: return null
-                remaining = remaining.substring(flavorSegment(match, index).length)
-                result[dimension] = match
-            }
-            return if (remaining.isEmpty()) result else null
-        }
+            val result = linkedMapOf<String, String>()
 
-        private fun flavorSegment(flavor: String, index: Int): String =
-            if (index == 0) flavor.replaceFirstChar { it.lowercase() }
-            else flavor.replaceFirstChar { it.uppercase() }
+            fun search(index: Int, remaining: String): Boolean {
+                if (index == dimensionOrder.size) return remaining.isEmpty()
+                val dimension = dimensionOrder[index]
+                val candidates = flavorsPerDimension[dimension]?.sortedByDescending { it.length }
+                    ?: return false
+                for (candidate in candidates) {
+                    val segment = flavorSegment(candidate, index)
+                    if (segment.isEmpty() || !remaining.startsWith(segment)) continue
+                    result[dimension] = candidate
+                    if (search(index + 1, remaining.substring(segment.length))) return true
+                    result.remove(dimension)
+                }
+                return false
+            }
+
+            return if (search(0, flavorPart)) result else null
+        }
     }
 }
+
+internal fun activeDimensions(
+    dimensionOrder: List<String>,
+    flavorsPerDimension: Map<String, List<String>>,
+): List<String> = dimensionOrder.filter { !flavorsPerDimension[it].isNullOrEmpty() }
+
+internal fun String.uppercaseFirstChar(): String = replaceFirstChar { it.uppercase() }
+
+// AGP variant names lowercase the first flavor, then uppercase later flavors and the build type.
+private fun flavorSegment(flavor: String, index: Int): String =
+    if (index == 0) flavor.replaceFirstChar { it.lowercase() } else flavor.uppercaseFirstChar()
 

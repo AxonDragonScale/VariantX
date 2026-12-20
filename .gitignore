@@ -3,5 +3,6 @@
 .idea
 .intellijPlatform
 .kotlin
+local.properties
 .qodana
 build

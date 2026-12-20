@@ -7,61 +7,47 @@ import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
 import javax.swing.JPanel
 
-/**
- * A segmented button control built on IntelliJ UI DSL v2's native [segmentedButton]
- * component for automatic IntelliJ theme consistency (light/dark), proper focus
- * rendering, and built-in ←/→ keyboard navigation — no custom painting required.
- *
- * @param items         The list of option labels.
- * @param selectedItem  The initially selected item (defaults to the first item).
- * @param onSelectionChanged Callback invoked whenever the selected segment changes.
- */
 class SegmentedControl(
     items: List<String>,
-    selectedItem: String? = null,
-    private val onSelectionChanged: (String) -> Unit = {},
+    selectedItem: String?,
+    private val onSelectionChanged: (String) -> Unit,
 ) : JPanel(BorderLayout()) {
 
     private var currentItems: List<String> = items
-    private var _selectedValue: String = selectedItem ?: items.firstOrNull() ?: ""
-
-    /** The currently selected segment label. */
-    val selectedValue: String get() = _selectedValue
+    private var selected: String = selectedItem ?: items.firstOrNull() ?: ""
 
     init {
         isOpaque = false
         border = JBUI.Borders.empty()
-        rebuild(items, _selectedValue)
+        rebuild(items, selected)
     }
 
-    /** Programmatically select a segment by label without triggering [onSelectionChanged]. */
+    /** Programmatic update; does not invoke [onSelectionChanged]. */
     fun setSelected(item: String) {
-        if (item in currentItems && item != _selectedValue) {
-            _selectedValue = item
+        if (item in currentItems && item != selected) {
+            selected = item
             rebuild(currentItems, item)
         }
     }
 
-    /** Replace the items and optionally force a new selection. */
-    fun updateItems(newItems: List<String>, selected: String? = null) {
+    /** Programmatic update; does not invoke [onSelectionChanged]. */
+    fun updateItems(newItems: List<String>, selected: String?) {
         val newSelected = (if (selected != null && selected in newItems) selected
                            else newItems.firstOrNull()) ?: ""
         currentItems = newItems
-        _selectedValue = newSelected
+        this.selected = newSelected
         rebuild(newItems, newSelected)
     }
 
-    // ── Internal ──
-
-    private fun rebuild(items: List<String>, selected: String) {
+    private fun rebuild(items: List<String>, selectedItem: String) {
         removeAll()
         if (items.isEmpty()) { revalidate(); repaint(); return }
 
         // Fresh graph + property per rebuild so old bindings are cleanly released.
         val graph = PropertyGraph()
-        val prop = graph.property(selected)
+        val prop = graph.property(selectedItem)
         prop.afterChange { newVal ->
-            _selectedValue = newVal
+            selected = newVal
             onSelectionChanged(newVal)
         }
 

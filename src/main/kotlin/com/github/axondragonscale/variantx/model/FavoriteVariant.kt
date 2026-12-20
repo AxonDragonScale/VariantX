@@ -1,43 +1,38 @@
 package com.github.axondragonscale.variantx.model
 
 /**
- * Represents a pinned/favorite variant combination for quick recall.
- * All properties use `var` with defaults for XML serialization compatibility
- * with [com.intellij.openapi.components.PersistentStateComponent].
+ * A pinned variant combination.
+ * Mutable properties with defaults are required for XML state serialization.
  */
 data class FavoriteVariant(
     var moduleGradlePath: String = "",
     var flavorSelections: MutableMap<String, String> = mutableMapOf(),
-    var buildType: String = "debug",
+    var buildType: String = DEFAULT_BUILD_TYPE,
     var variantName: String = "",
-    var pinnedAt: Long = 0L,
 ) {
-    /**
-     * Convert this favorite back into a [VariantSelection] for applying.
-     */
     fun toVariantSelection(): VariantSelection = VariantSelection(
         selectedModuleGradlePath = moduleGradlePath,
-        flavorSelections = flavorSelections.toMutableMap(),
+        flavorSelections = flavorSelections.toMap(),
         selectedBuildType = buildType,
     )
 
-    /**
-     * Check if this favorite matches the given current selection.
-     */
-    fun matches(selection: VariantSelection): Boolean =
-        moduleGradlePath == selection.selectedModuleGradlePath &&
-            flavorSelections == selection.flavorSelections &&
-            buildType == selection.selectedBuildType
+    fun matches(selection: VariantSelection): Boolean = toVariantSelection() == selection
 
-    /**
-     * Validate this favorite against current module info.
-     * Returns true if all referenced dimensions/flavors/buildType still exist.
-     */
+    fun sameVariantAs(other: FavoriteVariant): Boolean = toVariantSelection() == other.toVariantSelection()
+
     fun isValid(moduleInfo: AndroidModuleInfo?): Boolean {
         if (moduleInfo == null) return false
-        if (variantName !in moduleInfo.availableVariants) return false
-        return flavorSelections.all { (dim, flavor) ->
-            moduleInfo.flavorsPerDimension[dim]?.contains(flavor) == true
-        } && buildType in moduleInfo.buildTypes
+        val selection = toVariantSelection()
+        return moduleInfo.isValidSelection(selection) && variantName == moduleInfo.variantName(selection)
+    }
+
+    companion object {
+        fun fromSelection(selection: VariantSelection, moduleInfo: AndroidModuleInfo): FavoriteVariant =
+            FavoriteVariant(
+                moduleGradlePath = selection.selectedModuleGradlePath,
+                flavorSelections = selection.flavorSelections.toMutableMap(),
+                buildType = selection.selectedBuildType,
+                variantName = moduleInfo.variantName(selection),
+            )
     }
 }

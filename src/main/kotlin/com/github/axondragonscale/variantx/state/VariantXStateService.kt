@@ -1,5 +1,6 @@
 package com.github.axondragonscale.variantx.state
 
+import com.github.axondragonscale.variantx.model.DEFAULT_BUILD_TYPE
 import com.github.axondragonscale.variantx.model.FavoriteVariant
 import com.github.axondragonscale.variantx.model.VariantSelection
 import com.intellij.openapi.components.PersistentStateComponent
@@ -25,7 +26,7 @@ class VariantXStateService : PersistentStateComponent<VariantXStateService.Varia
     data class VariantXState(
         var lastModule: String = "",
         var lastFlavors: MutableMap<String, String> = mutableMapOf(),
-        var lastBuildType: String = "debug",
+        var lastBuildType: String = DEFAULT_BUILD_TYPE,
         var favorites: MutableList<FavoriteVariant> = mutableListOf(),
     )
 
@@ -37,8 +38,6 @@ class VariantXStateService : PersistentStateComponent<VariantXStateService.Varia
         myState = state
     }
 
-    // ── Last Selection ──
-
     fun saveSelection(selection: VariantSelection) {
         myState.lastModule = selection.selectedModuleGradlePath
         myState.lastFlavors = selection.flavorSelections.toMutableMap()
@@ -47,31 +46,28 @@ class VariantXStateService : PersistentStateComponent<VariantXStateService.Varia
 
     fun loadSelection(): VariantSelection = VariantSelection(
         selectedModuleGradlePath = myState.lastModule,
-        flavorSelections = myState.lastFlavors.toMutableMap(),
+        flavorSelections = myState.lastFlavors.toMap(),
         selectedBuildType = myState.lastBuildType,
     )
 
-    // ── Favorites Management ──
+    fun getFavorites(): List<FavoriteVariant> = myState.favorites.toList()
 
-    fun getFavorites(): List<FavoriteVariant> =
-        myState.favorites.toList()
+    fun findFavorite(selection: VariantSelection): FavoriteVariant? =
+        myState.favorites.firstOrNull { it.matches(selection) }
 
     fun addFavorite(favorite: FavoriteVariant): Boolean {
         if (myState.favorites.size >= MAX_FAVORITES) return false
-        if (myState.favorites.any { it.matches(favorite.toVariantSelection()) }) return false
-        // Insert at position 0 to maintain most-recently-pinned-first order
+        if (myState.favorites.any { it.sameVariantAs(favorite) }) return false
         myState.favorites.add(0, favorite)
         return true
     }
 
     fun removeFavorite(favorite: FavoriteVariant) {
-        myState.favorites.removeAll { it.matches(favorite.toVariantSelection()) }
+        myState.favorites.removeAll { it.sameVariantAs(favorite) }
     }
 
-    fun isFavorite(selection: VariantSelection): Boolean =
-        myState.favorites.any { it.matches(selection) }
+    fun isFavorite(selection: VariantSelection): Boolean = findFavorite(selection) != null
 
-    fun canAddFavorite(): Boolean =
-        myState.favorites.size < MAX_FAVORITES
+    fun canAddFavorite(): Boolean = myState.favorites.size < MAX_FAVORITES
 }
 

@@ -4,9 +4,6 @@ import com.github.axondragonscale.variantx.model.VariantSelection
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Unit tests for [VariantSelection.composeVariantName].
- */
 class VariantSelectionTest {
 
     @Test
@@ -71,7 +68,34 @@ class VariantSelectionTest {
         assertEquals("prodRelease", selection.composeVariantName(listOf("env")))
     }
 
-    // ── fromVariantName ──
+    @Test
+    fun `empty flavor selections returns build type unchanged`() {
+        val selection = VariantSelection(
+            selectedModuleGradlePath = ":app",
+            selectedBuildType = "debug",
+        )
+        assertEquals("debug", selection.composeVariantName(listOf("environment", "tier")))
+    }
+
+    @Test
+    fun `empty flavor value is skipped`() {
+        val selection = VariantSelection(
+            selectedModuleGradlePath = ":app",
+            flavorSelections = mapOf("environment" to ""),
+            selectedBuildType = "debug",
+        )
+        assertEquals("debug", selection.composeVariantName(listOf("environment")))
+    }
+
+    @Test
+    fun `missing dimension is skipped and first present flavor is lowercased`() {
+        val selection = VariantSelection(
+            selectedModuleGradlePath = ":app",
+            flavorSelections = mutableMapOf("tier" to "free"),
+            selectedBuildType = "debug",
+        )
+        assertEquals("freeDebug", selection.composeVariantName(listOf("environment", "tier")))
+    }
 
     @Test
     fun `fromVariantName decomposes no-flavor variant`() {
@@ -156,6 +180,60 @@ class VariantSelectionTest {
         )
         assertEquals(original.flavorSelections, decomposed?.flavorSelections)
         assertEquals(original.selectedBuildType, decomposed?.selectedBuildType)
+    }
+
+    @Test
+    fun `fromVariantName backtracks when a longer flavor prefix breaks later dimensions`() {
+        val selection = VariantSelection.fromVariantName(
+            variantName = "stagingBetaDebug",
+            moduleGradlePath = ":app",
+            dimensionOrder = listOf("environment", "tier"),
+            flavorsPerDimension = mapOf(
+                "environment" to listOf("staging", "stagingBeta"),
+                "tier" to listOf("beta", "free"),
+            ),
+            buildTypes = listOf("debug"),
+        )
+        assertEquals("staging", selection?.flavorSelections?.get("environment"))
+        assertEquals("beta", selection?.flavorSelections?.get("tier"))
+        assertEquals("debug", selection?.selectedBuildType)
+    }
+
+    @Test
+    fun `fromVariantName ignores declared dimensions with no flavors`() {
+        val selection = VariantSelection.fromVariantName(
+            variantName = "debug",
+            moduleGradlePath = ":app",
+            dimensionOrder = listOf("environment"),
+            flavorsPerDimension = mapOf("environment" to emptyList()),
+            buildTypes = listOf("debug", "release"),
+        )
+        assertEquals("debug", selection?.selectedBuildType)
+        assertEquals(emptyMap<String, String>(), selection?.flavorSelections)
+    }
+
+    @Test
+    fun `fromVariantName returns null for empty variant name`() {
+        val selection = VariantSelection.fromVariantName(
+            variantName = "",
+            moduleGradlePath = ":app",
+            dimensionOrder = listOf("environment"),
+            flavorsPerDimension = mapOf("environment" to listOf("staging")),
+            buildTypes = listOf("debug"),
+        )
+        assertEquals(null, selection)
+    }
+
+    @Test
+    fun `fromVariantName returns null when flavored variant has no flavor part`() {
+        val selection = VariantSelection.fromVariantName(
+            variantName = "Debug",
+            moduleGradlePath = ":app",
+            dimensionOrder = listOf("environment"),
+            flavorsPerDimension = mapOf("environment" to listOf("staging")),
+            buildTypes = listOf("debug"),
+        )
+        assertEquals(null, selection)
     }
 
     @Test

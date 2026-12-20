@@ -21,9 +21,9 @@ Switch Android build variants instantly with `Cmd+Shift+X` (macOS) / `Ctrl+Shift
 - **Module detection** — automatically detects Android app modules
 - **Flavor/dimension matrix** — visual dimension → flavor mapping
 - **Pin favorites** — save frequently used variant combinations for one-click switching
-- **Set, Build, or Run** — sync the variant, assemble without running, or apply and launch the app
+- **Sync, Build, or Run** — sync the variant, assemble without running, or apply and launch the app
 - **Dialog shortcuts** — press `R` / `B` / `S` inside the dialog to trigger Run / Build / Sync instantly
-- **Remembers last used** — your last selection is pre-populated on next open
+- **Remembers your selection** — opens on the variant Android Studio currently has selected, falling back to your last used selection
 <!-- Plugin description end -->
 
 ---
@@ -62,8 +62,8 @@ Projects with more than one Android app module get an automatic module picker at
 ### Pin Favorites
 Pin any variant combination for instant recall. Favorites appear at the top of the dialog with their own **Sync**, **Build**, and **Run** buttons. Up to 10 favorites per project.
 
-### Remembers Your Last Selection
-The last used module, flavors, and build type are restored every time you open the dialog — validated against the current Gradle model so stale state never causes errors.
+### Remembers Your Current Selection
+The dialog opens on the module, flavors, and build type Android Studio currently has selected, so it always reflects the live Gradle model. If that data is unavailable, it falls back to your last used selection, validated against the current model so stale state never causes errors.
 
 ---
 
@@ -93,9 +93,27 @@ Download the [latest release](https://github.com/AxonDragonScale/VariantX/releas
 
 ---
 
+## Sample Projects
+
+The `samples/` directory contains Android projects for exercising different VariantX scenarios:
+
+- `samples/single-app` — one Android app module (with a library module that should be ignored) and a single flavor dimension with a custom `qa` build type.
+- `samples/multi-app` — multiple app modules: `app` with two flavor dimensions, `admin` with a single-flavor dimension and custom `qa` build type, `wear` with no flavors, plus an ignored `core` library.
+
+Run either sample in Android Studio with the plugin loaded:
+
+```bash
+./gradlew runSampleSingleApp
+./gradlew runSampleMultiApp
+```
+
+See [`samples/README.md`](samples/README.md) for the scenario matrix and UI-test usage.
+
+---
+
 ## Compatibility
 
-Requires **Android Studio 2025.1 (Narwhal)** or later (IntelliJ Platform build 251+).
+Requires **Android Studio 2025.1 (Narwhal)** or later (IntelliJ Platform build 251+). Verified against Android Studio 2025.1 and 2026.2.
 
 ---
 

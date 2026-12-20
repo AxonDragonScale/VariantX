@@ -3,20 +3,17 @@ package com.github.axondragonscale.variantx
 import com.github.axondragonscale.variantx.model.AndroidModuleInfo
 import com.github.axondragonscale.variantx.model.FavoriteVariant
 import com.github.axondragonscale.variantx.model.VariantSelection
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Unit tests for [FavoriteVariant.matches] and [FavoriteVariant.isValid].
- */
 class FavoriteVariantTest {
 
     private val sampleModuleInfo = AndroidModuleInfo(
         moduleName = "app",
         displayName = "app",
         gradlePath = ":app",
-        isAppModule = true,
         flavorDimensions = listOf("environment", "tier"),
         flavorsPerDimension = mapOf(
             "environment" to listOf("staging", "production"),
@@ -31,8 +28,6 @@ class FavoriteVariantTest {
         ),
         currentVariant = "stagingFreeDebug",
     )
-
-    // ── matches ──
 
     @Test
     fun `matches returns true for identical selection`() {
@@ -98,8 +93,6 @@ class FavoriteVariantTest {
         assertFalse(fav.matches(selection))
     }
 
-    // ── isValid ──
-
     @Test
     fun `isValid returns true for valid favorite`() {
         val fav = FavoriteVariant(
@@ -161,10 +154,70 @@ class FavoriteVariantTest {
         assertFalse(fav.isValid(sampleModuleInfo))
     }
 
-    // ── toVariantSelection ──
+    @Test
+    fun `isValid returns false when a flavor dimension is missing`() {
+        val fav = FavoriteVariant(
+            moduleGradlePath = ":app",
+            flavorSelections = mutableMapOf("environment" to "staging"),
+            buildType = "debug",
+            variantName = "stagingFreeDebug",
+        )
+        assertFalse(fav.isValid(sampleModuleInfo))
+    }
 
     @Test
-    fun `toVariantSelection creates correct selection`() {
+    fun `isValid returns false when stored variant name disagrees with flavors`() {
+        val fav = FavoriteVariant(
+            moduleGradlePath = ":app",
+            flavorSelections = mutableMapOf("environment" to "staging", "tier" to "free"),
+            buildType = "debug",
+            variantName = "stagingPremiumDebug",
+        )
+        assertFalse(fav.isValid(sampleModuleInfo))
+    }
+
+    @Test
+    fun `isValid returns false when favorite belongs to a different module`() {
+        val fav = FavoriteVariant(
+            moduleGradlePath = ":other",
+            flavorSelections = mutableMapOf("environment" to "staging", "tier" to "free"),
+            buildType = "debug",
+            variantName = "stagingFreeDebug",
+        )
+        assertFalse(fav.isValid(sampleModuleInfo))
+    }
+
+    @Test
+    fun `isValid returns true when module has no flavors and variant matches build type`() {
+        val noFlavorModule = sampleModuleInfo.copy(
+            flavorDimensions = emptyList(),
+            flavorsPerDimension = emptyMap(),
+            buildTypes = listOf("debug"),
+            availableVariants = setOf("debug"),
+        )
+        val fav = FavoriteVariant(
+            moduleGradlePath = ":app",
+            flavorSelections = mutableMapOf(),
+            buildType = "debug",
+            variantName = "debug",
+        )
+        assertTrue(fav.isValid(noFlavorModule))
+    }
+
+    @Test
+    fun `isValid accepts favorite when module variant data is unavailable`() {
+        val moduleWithoutVariantData = sampleModuleInfo.copy(availableVariants = emptySet())
+        val fav = FavoriteVariant(
+            moduleGradlePath = ":app",
+            flavorSelections = mutableMapOf("environment" to "staging", "tier" to "free"),
+            buildType = "debug",
+            variantName = "stagingFreeDebug",
+        )
+        assertTrue(fav.isValid(moduleWithoutVariantData))
+    }
+
+    @Test
+    fun `toVariantSelection preserves all fields`() {
         val fav = FavoriteVariant(
             moduleGradlePath = ":app",
             flavorSelections = mutableMapOf("environment" to "staging", "tier" to "free"),
@@ -172,7 +225,24 @@ class FavoriteVariantTest {
             variantName = "stagingFreeDebug",
         )
         val selection = fav.toVariantSelection()
-        assertTrue(fav.matches(selection))
+        assertEquals(":app", selection.selectedModuleGradlePath)
+        assertEquals(mapOf("environment" to "staging", "tier" to "free"), selection.flavorSelections)
+        assertEquals("debug", selection.selectedBuildType)
+    }
+
+    @Test
+    fun `fromSelection creates a valid favorite`() {
+        val selection = VariantSelection(
+            selectedModuleGradlePath = ":app",
+            flavorSelections = mapOf("environment" to "staging", "tier" to "free"),
+            selectedBuildType = "debug",
+        )
+        val fav = FavoriteVariant.fromSelection(selection, sampleModuleInfo)
+        assertEquals(":app", fav.moduleGradlePath)
+        assertEquals(mapOf("environment" to "staging", "tier" to "free"), fav.flavorSelections)
+        assertEquals("debug", fav.buildType)
+        assertEquals("stagingFreeDebug", fav.variantName)
+        assertTrue(fav.isValid(sampleModuleInfo))
     }
 
     @Test
@@ -184,9 +254,8 @@ class FavoriteVariantTest {
             variantName = "stagingDebug",
         )
         val selection = fav.toVariantSelection()
-        // Mutating the selection's map should not affect the favorite
-        selection.flavorSelections["environment"] = "production"
-        assertTrue(fav.flavorSelections["environment"] == "staging")
+        fav.flavorSelections["environment"] = "production"
+        assertEquals("staging", selection.flavorSelections["environment"])
     }
 }
 
